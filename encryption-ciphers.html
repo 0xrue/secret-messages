@@ -1,0 +1,391 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>وكالة الرسايل السرية - Playfair و Hill</title>
+<style>
+:root{--bg:#14213d;--card:#fdf6e3;--ink:#1d1d1d;--acc:#fca311;--a:#e63946;--b:#2a9d8f}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:system-ui,sans-serif;line-height:1.6;padding:16px}
+main{max-width:520px;margin:auto}
+h1{color:var(--acc);text-align:center;margin:8px 0;font-size:1.6rem}
+.sub{color:#fff;text-align:center;margin:0 0 14px}
+.card{background:var(--card);border-radius:14px;padding:14px;margin-bottom:14px}
+label{font-weight:700;display:block;margin-top:8px}
+input,textarea{width:100%;font:1.1rem monospace;padding:10px;border:2px solid var(--ink);border-radius:8px;direction:ltr;background:#fff;color:#000}
+select{width:100%;font:700 1rem system-ui;padding:10px;border:2px solid var(--ink);border-radius:8px;background:#fff;color:#000}
+button{font:700 1rem system-ui;padding:9px 14px;border:2px solid var(--ink);border-radius:8px;background:var(--acc);color:#000;cursor:pointer;margin:8px 0 0 4px;box-shadow:0 3px 0 var(--ink)}
+button:active{transform:translateY(3px);box-shadow:none}
+.alt{background:#fff}
+.hint{font-size:.9rem;margin:4px 0 0;color:#444}
+.mono{font-family:monospace;unicode-bidi:isolate}
+details summary{font-weight:700;cursor:pointer}
+details ol{padding-inline-start:22px;margin:8px 0 0}
+details li{margin-bottom:6px}
+#grid{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;direction:ltr;max-width:300px;margin:auto}
+#grid div{aspect-ratio:1;display:grid;place-items:center;font:700 1.3rem monospace;background:#fff;border:2px solid var(--ink);border-radius:8px;transition:.25s}
+#grid .k{box-shadow:inset 0 -4px 0 var(--acc)}
+#grid .in{background:var(--a);color:#fff;transform:scale(1.1)}
+#grid .out{background:var(--b);color:#fff;transform:scale(1.1)}
+.legend{font-size:.85rem;text-align:center;margin:10px 0 0;color:#444}
+.mxrow{display:flex;gap:18px;justify-content:center;direction:ltr;margin-bottom:10px}
+.mxt{text-align:center;font-weight:700;margin-bottom:4px}
+.mx{display:grid;grid-template-columns:repeat(2,58px);gap:6px}
+.mc{height:58px;display:flex;flex-direction:column;align-items:center;justify-content:center;font:700 1.2rem monospace;background:#fff;border:2px solid var(--ink);border-radius:8px;line-height:1.1}
+.mc small{font-size:.7rem;color:#555;font-weight:400}
+.mx.use .mc{background:var(--acc)}
+.abc{display:grid;grid-template-columns:repeat(13,1fr);gap:3px;direction:ltr;max-width:360px;margin:auto;font:.7rem monospace;text-align:center}
+.abc div{background:#fff;border:1px solid #bbb;border-radius:4px;padding:2px 0}
+#out{font:700 1.4rem monospace;direction:ltr;text-align:center;word-break:break-all;min-height:2em;border:3px dashed var(--a);border-radius:8px;padding:8px;margin-top:10px}
+#prep{text-align:center;margin-top:8px;min-height:1.6em}
+#step{text-align:center;min-height:6.5em;margin:8px 0}
+#step .mono{overflow-wrap:anywhere}
+.note{color:var(--a);font-weight:700;min-height:1.5em}
+.note.ok{color:#1b6f65}
+</style>
+</head>
+<body>
+<main>
+<h1>🕵️ وكالة الرسايل السرية</h1>
+<p class="sub">شفّر رسالتك بـ Playfair أو Hill قبل ما العدو يقراها</p>
+
+<section class="card">
+<label for="cipher">🔐 نوع الشفرة</label>
+<select id="cipher">
+<option value="pf">Playfair — جدول 5×5</option>
+<option value="hill">Hill — مصفوفة 2×2</option>
+</select>
+<label for="key" id="keylabel">🔑 كلمة السر</label>
+<input id="key" value="MONARCHY" autocomplete="off">
+<p class="hint" id="keyinfo"></p>
+<label for="mode">⚙️ النمط</label>
+<select id="mode">
+<option value="plain">Playfair</option>
+<option value="cbc">CBC</option>
+</select>
+<p class="hint" id="modeinfo"></p>
+<div id="ivbox" hidden>
+<label for="iv">🧬 الـ IV (حرفين إنجليزي)</label>
+<input id="iv" value="QZ" maxlength="2" autocomplete="off">
+</div>
+<label for="msg">✉️ الرسالة (حروف إنجليزي بس)</label>
+<textarea id="msg" rows="2">Meet me at the pyramids</textarea>
+<div class="note" id="note" aria-live="polite"></div>
+<button id="enc">🔒 شفّر</button>
+<button id="dec" class="alt">🔓 فك الشفرة</button>
+<button id="rnd" class="alt">🎲 مفتاح عشوائي</button>
+<div id="out"></div>
+<button id="copy" class="alt">📋 انسخ</button>
+<button id="swap" class="alt">⬆️ حط الناتج في الرسالة</button>
+</section>
+
+<section class="card">
+<details open>
+<summary>📘 إزاي بتشتغل الشفرة؟</summary>
+<ol>
+<li data-c="pf">بنبني جدول 5×5: نكتب حروف الكلمة السرية من غير تكرار، وبعدين باقي الحروف بالترتيب. حرف J بيتحسب I.</li>
+<li data-c="pf">بنقسم الرسالة لأزواج. لو حرفين زي بعض جنب بعض بنحط بينهم X (أو Q لو الحرف نفسه X)، ولو آخر حرف لوحده بنزود X.</li>
+<li data-c="pf">كل زوج بيتشفّر كده: <b>نفس الصف</b> ← كل حرف يتحرك يمين. <b>نفس العمود</b> ← كل حرف يتحرك لتحت. <b>غير كده</b> ← مستطيل، كل حرف ياخد عمود الحرف التاني في صفه.</li>
+<li data-c="pf">الفك هو نفس الخطوات بالعكس (شمال / لفوق).</li>
+<li data-c="hill">المفتاح 4 حروف بتتحول لأرقام (A=0 وB=1 … وZ=25) وبتترتب في مصفوفة 2×2: الصف الأول وبعده التاني. مثال: <bdi dir="ltr" class="mono">DDCF</bdi> = <bdi dir="ltr" class="mono">[3 3 ; 2 5]</bdi>.</li>
+<li data-c="hill">المصفوفة لازم تكون قابلة للعكس: المحدد <bdi dir="ltr" class="mono">det = a·d − b·c</bdi> (mod 26) ماينفعش يقبل القسمة على 2 ولا على 13، وإلا مفيش فك. الصفحة بتقولك لو المفتاح مش صالح.</li>
+<li data-c="hill">الرسالة بتتقسم لأزواج (ولو آخر حرف لوحده بنزود X)، وكل زوج بيتحول لمتجه من رقمين. حرف J هنا حرف عادي، مفيش دمج مع I.</li>
+<li data-c="hill">التشفير: <bdi dir="ltr" class="mono">C = K·P (mod 26)</bdi>. الفك: <bdi dir="ltr" class="mono">P = K⁻¹·C (mod 26)</bdi> حيث K⁻¹ = معكوس المحدد × المصفوفة المرافقة.</li>
+<li data-c="pf"><b>نمط CBC:</b> قبل ما نشفّر كل زوج بنجمعه مع الزوج المشفّر اللي قبله (وأول زوج بنجمعه مع الـ IV). الجمع بالحروف: A=0 وB=1 … وZ=24 (من غير J) والناتج باقي القسمة على 25. وفي الفك بنفك الأول وبعدين نطرح.</li>
+<li data-c="pf">في CBC ممكن الجمع يطلّع حرفين زي بعض، والـ Playfair مش بيعرف يشفّرهم، فبنحرّك كل حرف خانة واحدة في الجدول (والفك بيرجّعهم).</li>
+<li data-c="hill"><b>نمط CBC:</b> قبل ما نضرب كل زوج في المصفوفة بنجمعه مع الزوج المشفّر اللي قبله (وأول زوج بنجمعه مع الـ IV). الجمع بالحروف: A=0 … Z=25 والناتج باقي القسمة على 26. وفي الفك بنضرب في K⁻¹ الأول وبعدين نطرح.</li>
+</ol>
+<p class="hint">🧪 جرّب مثال التكرار مرة بالنمط العادي ومرة بنمط CBC وقارن الأزواج.</p>
+<button id="demo">🧪 مثال التكرار</button>
+<p class="hint">تنبيه: ده تمرين تعليمي. Playfair وHill شفرات قديمة بتتكسر بسهولة (حتى مع CBC) وماينفعوش يحموا بيانات حقيقية.</p>
+</details>
+</section>
+
+<section class="card">
+<div id="grid" data-c="pf"></div>
+<p class="legend" data-c="pf">🔴 الحرف الداخل · 🟢 الحرف الناتج · الخط الأصفر تحت الخانة = حرف من الكلمة السرية</p>
+<div id="hillview" data-c="hill"></div>
+<p class="legend" data-c="hill">الأصفر = المصفوفة المستخدمة دلوقتي (K للتشفير، K⁻¹ للفك). الجدول اللي تحت = رقم كل حرف.</p>
+<div id="prep" aria-live="polite"></div>
+<div id="step" aria-live="polite">دوس "شفّر" وشوف اللي بيحصل</div>
+<div style="text-align:center">
+<button id="prev" class="alt">السابق</button>
+<button id="play">▶️ شغّل</button>
+<button id="next" class="alt">التالي</button>
+</div>
+</section>
+
+<section class="card">
+<b>🎯 مهمة سرية</b>
+<p>فك الرسالة دي بالمفتاح المعروض، واكتب الإجابة:</p>
+<p id="quiz" dir="ltr" style="font:700 1.1rem monospace;text-align:center;word-break:break-all"></p>
+<p class="hint" id="qhint"></p>
+<input id="ans" placeholder="your answer" aria-label="الإجابة">
+<button id="check">تأكيد</button>
+<button id="new" class="alt">مهمة تانية</button>
+<div class="note" id="res" aria-live="polite"></div>
+</section>
+</main>
+
+<script>
+const $=id=>document.getElementById(id);
+//CORE-START
+const ALPHA='ABCDEFGHIKLMNOPQRSTUVWXYZ';
+const ALPHA26='ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+const clean=s=>s.toUpperCase().replace(/[^A-Z]/g,'').replace(/J/g,'I');
+const cleanH=s=>s.toUpperCase().replace(/[^A-Z]/g,'');
+const square=k=>[...new Set(clean(k)+ALPHA)];
+const idx=ch=>ALPHA.indexOf(ch);
+const add=(a,b)=>ALPHA[(idx(a)+idx(b))%25];
+const sub=(a,b)=>ALPHA[(idx(a)-idx(b)+25)%25];
+const mod=(a,m)=>((a%m)+m)%m;
+const L=ch=>ch.charCodeAt(0)-65;
+const Ch=v=>String.fromCharCode(65+mod(v,26));
+function pairs(t,dec,cbc){
+  const p=[];
+  if(cbc){
+    const u=(!dec&&t.length%2)?t+'X':t;
+    for(let i=0;i<u.length;i+=2)p.push([u[i],u[i+1]]);
+    return p;
+  }
+  for(let i=0;i<t.length;){
+    const a=t[i];let b=t[i+1];
+    if(!dec&&(b===undefined||a===b)){b=a==='X'?'Q':'X';i++}else i+=2;
+    p.push([a,b]);
+  }
+  return p;
+}
+function block(s,a,b,dec){
+  const d=dec?4:1,i=s.indexOf(a),j=s.indexOf(b),r=i/5|0,c=i%5,R=j/5|0,C=j%5;
+  let x,y,rule;
+  if(i===j){x=y=(i+(dec?24:1))%25;rule='حرفين زي بعض (بيحصل في CBC بس): كل حرف يتحرك خانة '+(dec?'لورا':'لقدّام')+' في الجدول'}
+  else if(r===R){x=r*5+(c+d)%5;y=R*5+(C+d)%5;rule='نفس الصف: كل حرف يتحرك '+(dec?'شمال':'يمين')}
+  else if(c===C){x=(r+d)%5*5+c;y=(R+d)%5*5+C;rule='نفس العمود: كل حرف يتحرك '+(dec?'لفوق':'لتحت')}
+  else{x=r*5+C;y=R*5+c;rule='مستطيل: كل حرف ياخد عمود الحرف التاني'}
+  return {i,j,x,y,rule};
+}
+function run(text,key,dec,cbc,iv){
+  const s=square(key);
+  let prev=(clean(iv||'')+'AA').slice(0,2).split('');
+  return pairs(clean(text),dec,cbc).map(([a,b],n)=>{
+    if(!cbc){
+      const o=block(s,a,b,dec);
+      return {in:[o.i,o.j],out:[o.x,o.y],from:a+b,to:s[o.x]+s[o.y],rule:o.rule};
+    }
+    const p=prev.join('')+(n?'':' (IV)');
+    if(!dec){
+      const m=[add(a,prev[0]),add(b,prev[1])],o=block(s,m[0],m[1],false),c=[s[o.x],s[o.y]];
+      prev=c;
+      return {in:[o.i,o.j],out:[o.x,o.y],from:a+b,to:c.join(''),rule:o.rule,
+        extra:[`1) ${a+b} + ${p} = ${m.join('')}`,`2) ${m.join('')} → ${c.join('')}`]};
+    }
+    const o=block(s,a,b,true),m=[s[o.x],s[o.y]],pl=[sub(m[0],prev[0]),sub(m[1],prev[1])];
+    prev=[a,b];
+    return {in:[o.i,o.j],out:[o.x,o.y],from:a+b,to:pl.join(''),rule:o.rule,
+      extra:[`1) ${a+b} → ${m.join('')}`,`2) ${m.join('')} − ${p} = ${pl.join('')}`]};
+  });
+}
+/* Hill cipher, 2x2 key over Z26 */
+function hillKey(k){
+  const t=cleanH(k);
+  if(t.length!==4)return {err:'len'};
+  const [a,b,c,d]=[...t].map(L),det=mod(a*d-b*c,26);
+  let inv;
+  for(let i=1;i<26;i++)if(mod(det*i,26)===1){inv=i;break}
+  if(inv===undefined)return {err:'det',det};
+  return {m:[a,b,c,d],det,inv:[mod(d*inv,26),mod(-b*inv,26),mod(-c*inv,26),mod(a*inv,26)]};
+}
+function randHillKey(){
+  for(;;){
+    const k=Array.from({length:4},()=>String.fromCharCode(65+(Math.random()*26|0))).join('');
+    if(!hillKey(k).err)return k;
+  }
+}
+function runHill(text,key,dec,cbc,iv){
+  const k=hillKey(key),M=dec?k.inv:k.m,name=dec?'K⁻¹':'K';
+  let t=cleanH(text);if(t.length%2)t+='X';
+  let prev=(cleanH(iv||'')+'AA').slice(0,2).split('').map(L);
+  const rule=dec?'كل زوج بيتحول لمتجه وبيتضرب في K⁻¹، والناتج باقي القسمة على 26'
+                :'كل زوج بيتحول لمتجه وبيتضرب في K، والناتج باقي القسمة على 26';
+  const mul=u=>{const raw=[M[0]*u[0]+M[1]*u[1],M[2]*u[0]+M[3]*u[1]];return {raw,r:raw.map(x=>mod(x,26))}};
+  const J=u=>u.join(', ');
+  const out=[];
+  for(let i=0,n=0;i<t.length;i+=2,n++){
+    const a=t[i],b=t[i+1],v=[L(a),L(b)],p=prev.map(Ch).join('')+(n?'':' (IV)');
+    let to,extra;
+    if(!cbc){
+      const o=mul(v);to=o.r.map(Ch).join('');
+      extra=[`${a+b} = [${J(v)}]`,`${name}·[${J(v)}] = [${J(o.raw)}] ≡ [${J(o.r)}] (mod 26) → ${to}`];
+    }else if(!dec){
+      const u=[mod(v[0]+prev[0],26),mod(v[1]+prev[1],26)],o=mul(u);to=o.r.map(Ch).join('');
+      extra=[`1) ${a+b} + ${p} = ${u.map(Ch).join('')}`,`2) ${name}·[${J(u)}] = [${J(o.raw)}] ≡ [${J(o.r)}] (mod 26) → ${to}`];
+      prev=o.r;
+    }else{
+      const o=mul(v),pl=[mod(o.r[0]-prev[0],26),mod(o.r[1]-prev[1],26)];to=pl.map(Ch).join('');
+      extra=[`1) ${name}·[${J(v)}] = [${J(o.raw)}] ≡ [${J(o.r)}] (mod 26) → ${o.r.map(Ch).join('')}`,`2) ${o.r.map(Ch).join('')} − ${p} = ${to}`];
+      prev=v;
+    }
+    out.push({from:a+b,to,rule,extra});
+  }
+  return out;
+}
+const exec=(c,text,key,dec,cbc,iv)=>c==='hill'?runHill(text,key,dec,cbc,iv):run(text,key,dec,cbc,iv);
+//CORE-END
+
+let steps=[],n=0,timer,curDec=false;
+const isCbc=()=>$('mode').value==='cbc';
+const isHill=()=>$('cipher').value==='hill';
+const say=(id,t,ok)=>{$(id).textContent=t;$(id).className='note'+(ok?' ok':'')};
+const keyStore={pf:'MONARCHY',hill:'HILL'};
+let curCipher='pf';
+
+function mx(m,title,use){
+  return `<div><div class="mxt">${title}</div><div class="mx${use?' use':''}">`
+    +m.map(v=>`<div class="mc">${v}<small>${ALPHA26[v]}</small></div>`).join('')+'</div></div>';
+}
+function drawHill(){
+  const k=hillKey($('key').value);
+  let h;
+  if(k.err)h='<p class="hint" style="text-align:center">اكتب مفتاح صالح (4 حروف) عشان تظهر المصفوفة</p>';
+  else h=`<div class="mxrow">${mx(k.m,'K',steps.length>0&&!curDec)}${mx(k.inv,'K⁻¹',steps.length>0&&curDec)}</div>`;
+  h+='<div class="abc">'+[...ALPHA26].map((l,i)=>`<div>${l}<br>${i}</div>`).join('')+'</div>';
+  $('hillview').innerHTML=h;
+}
+function draw(){
+  const st=steps[n];
+  if(isHill())drawHill();
+  else{
+    const kl=new Set(clean($('key').value)).size;
+    $('grid').innerHTML=square($('key').value).map((l,i)=>{
+      const c=(st?(st.out.includes(i)?'out':st.in.includes(i)?'in':''):'')+(i<kl?' k':'');
+      return `<div class="${c}">${l==='I'?'I/J':l}</div>`}).join('');
+  }
+  if(st){
+    $('step').innerHTML=`<b dir="ltr" class="mono">${st.from} → ${st.to}</b> (${n+1}/${steps.length})`
+      +(st.extra?st.extra.map(l=>`<div dir="ltr" class="mono">${l}</div>`).join(''):'')
+      +`<div>${st.rule}</div>`;
+  }else $('step').textContent='دوس "شفّر" وشوف اللي بيحصل';
+}
+function updateKeyInfo(){
+  if(!isHill()){$('keyinfo').textContent='';return}
+  const k=hillKey($('key').value),t=cleanH($('key').value);
+  if(k.err==='len'){$('keyinfo').textContent='المفتاح لازم يكون 4 حروف إنجليزي بالظبط (مثال: HILL)';return}
+  const [a,b,c,d]=[...t].map(L);
+  $('keyinfo').innerHTML=`المصفوفة <bdi dir="ltr" class="mono">[${a} ${b} ; ${c} ${d}]</bdi> — <bdi dir="ltr" class="mono">det = ${mod(a*d-b*c,26)}</bdi> `+(k.err?'❌ مش قابلة للعكس':'✅ صالحة');
+}
+function stop(){clearInterval(timer);timer=null;$('play').textContent='▶️ شغّل'}
+function reset(){
+  stop();steps=[];n=0;curDec=false;
+  $('out').textContent='';$('prep').textContent='';say('note','');
+  updateKeyInfo();draw();
+}
+function syncMode(){
+  const c=isCbc();
+  $('ivbox').hidden=!c;
+  $('modeinfo').textContent=c
+    ?'CBC: كل زوج بيتجمع مع الزوج المشفّر اللي قبله قبل التشفير، فالتكرار مابيظهرش.'
+    :'كل زوج بيتشفّر لوحده، فالأزواج المتكررة بتطلع شفرة متكررة.';
+}
+function syncCipher(){
+  const h=isHill();
+  document.querySelectorAll('[data-c]').forEach(e=>{e.hidden=e.dataset.c!==(h?'hill':'pf')});
+  $('keylabel').textContent=h?'🔑 المفتاح (4 حروف = مصفوفة 2×2)':'🔑 كلمة السر';
+  $('mode').options[0].textContent=h?'Hill':'Playfair';
+}
+function go(dec){
+  stop();
+  const m=$('msg').value,hill=isHill(),cf=hill?cleanH:clean,t=cf(m),cbc=isCbc();
+  const hk=hill?hillKey($('key').value):null;
+  let err='',warn='';
+  if(!t.length)err='اكتب رسالة بحروف إنجليزي الأول';
+  else if(hill&&hk.err)err=hk.err==='len'?'مفتاح Hill لازم يكون 4 حروف إنجليزي بالظبط (مثال: HILL)':`المصفوفة دي مش قابلة للعكس (det = ${hk.det})، جرّب مفتاح تاني`;
+  else if(cbc&&cf($('iv').value).length!==2)err='الـ IV لازم يكون حرفين إنجليزي بالظبط (مثال: QZ)';
+  else if(dec&&hill&&t.length%2)err='دي مش شفرة Hill سليمة (عدد الحروف لازم يكون زوجي)';
+  else if(dec&&!hill&&(t.length%2||(!cbc&&pairs(t,true,false).some(p=>p[0]===p[1]))))err='دي مش شفرة Playfair سليمة';
+  else{
+    if(/[^A-Za-z\s.,!?'-]/.test(m))warn='ملحوظة: الأرقام والرموز والعربي بيتشالوا';
+    if(!hill&&!clean($('key').value))warn+=(warn?' — ':'')+'الكلمة السرية فاضية فهستخدم الأبجدية العادية';
+  }
+  curDec=dec;
+  steps=err?[]:exec(hill?'hill':'pf',m,$('key').value,dec,cbc,$('iv').value);
+  n=0;
+  const res=steps.map(s=>s.to).join('');
+  $('out').textContent=steps.map(s=>s.to).join(' ');
+  const hint=dec&&res.includes('X')?'الـ X الزيادة (لو موجودة) حشو من الشفرة مش من رسالتك':'';
+  say('note',err||[warn,hint].filter(Boolean).join(' — '));
+  const added=steps.length*2-t.length;
+  $('prep').innerHTML=steps.length
+    ?`${dec?'الشفرة':'الرسالة'} اتقسمت لأزواج: <bdi dir="ltr" class="mono">${steps.map(s=>s.from).join(' ')}</bdi>`+(added>0?` (اتضاف ${added} حرف حشو)`:'')
+    :'';
+  draw();
+}
+$('enc').onclick=()=>go(false);
+$('dec').onclick=()=>go(true);
+['key','msg','iv'].forEach(id=>$(id).oninput=reset);
+$('mode').onchange=()=>{syncMode();reset()};
+$('cipher').onchange=()=>{
+  keyStore[curCipher]=$('key').value;
+  curCipher=$('cipher').value;
+  $('key').value=keyStore[curCipher];
+  syncCipher();reset();
+};
+$('next').onclick=()=>{stop();if(steps.length){n=(n+1)%steps.length;draw()}};
+$('prev').onclick=()=>{stop();if(steps.length){n=(n+steps.length-1)%steps.length;draw()}};
+$('play').onclick=()=>{
+  if(timer)return stop();
+  if(!steps.length){say('note','دوس شفّر أو فك الأول');return}
+  if(n===steps.length-1)n=0;
+  draw();$('play').textContent='⏸️ وقّف';
+  timer=setInterval(()=>{if(n<steps.length-1){n++;draw()}else stop()},1400);
+};
+const keys=['FALAFEL','PHARAOH','KOSHARY','SPHINX','NILE','MANGO'];
+$('rnd').onclick=()=>{$('key').value=isHill()?randHillKey():keys[Math.random()*keys.length|0];reset()};
+$('copy').onclick=async()=>{
+  const o=$('out').textContent;
+  if(!o){say('note','مفيش حاجة تتنسخ، شفّر الأول');return}
+  try{await navigator.clipboard.writeText(o);say('note','اتنسخ ✅',true)}
+  catch(e){say('note','النسخ مش متاح، حدد النص وانسخه بإيدك')}
+};
+$('swap').onclick=()=>{const o=$('out').textContent;if(o){$('msg').value=o;reset()}};
+$('demo').onclick=()=>{
+  $('key').value=isHill()?'HILL':'MONARCHY';
+  $('msg').value='ATTACK ATTACK ATTACK';
+  updateKeyInfo();go(false);
+};
+
+const missions=[
+  {k:'SPHINX',w:'RUN NOW'},
+  {k:'NILE',w:'SEND HELP'},
+  {k:'MANGO',w:'TRUST NO ONE'},
+  {k:'PHARAOH',w:'THE CAT KNOWS'},
+  {k:'FALAFEL',w:'MEET AT NOON',cbc:true,iv:'QZ'},
+  {k:'KOSHARY',w:'ALL CLEAR',cbc:true,iv:'AB'},
+  {c:'hill',k:'HILL',w:'MEET AT DAWN'},
+  {c:'hill',k:'DDCF',w:'SEE YOU SOON',cbc:true,iv:'QZ'}
+];
+let q=0;
+const cipherOf=m=>exec(m.c||'pf',m.w,m.k,false,m.cbc,m.iv).map(s=>s.to).join('');
+function quiz(){
+  const m=missions[q],c=m.c||'pf';
+  const ct=exec(c,m.w,m.k,false,m.cbc,m.iv).map(s=>s.to).join(' ');
+  $('quiz').textContent=`${c==='hill'?'HILL ':''}KEY: ${m.k} | ${m.cbc?'CBC | IV: '+m.iv+' | ':''}${ct}`;
+  const parts=[];
+  if(c==='hill')parts.push('شفرة Hill');
+  if(m.cbc)parts.push('نمط CBC والـ IV المعروض');
+  $('qhint').textContent=parts.length?'اضبط الأداة فوق على: '+parts.join(' + '):'';
+  $('ans').value='';say('res','');
+}
+$('new').onclick=()=>{q=(q+1)%missions.length;quiz()};
+$('check').onclick=()=>{
+  const m=missions[q],c=m.c||'pf',cf=c==='hill'?cleanH:clean,a=cf($('ans').value);
+  if(!a){say('res','اكتب إجابتك الأول');return}
+  const padded=exec(c,cipherOf(m),m.k,true,m.cbc,m.iv).map(s=>s.to).join('');
+  const ok=a===cf(m.w)||a===padded;
+  say('res',ok?'🎉 برافو يا عميل! المهمة تمت':'💥 غلط، حاول تاني',ok);
+};
+syncMode();syncCipher();reset();quiz();
+</script>
+</body>
+</html>
